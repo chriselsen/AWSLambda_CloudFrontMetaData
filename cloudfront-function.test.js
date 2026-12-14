@@ -19,12 +19,12 @@ const event = (ip, headers = {}) => ({
 const lines = (r) => Object.fromEntries(r.body.data.trim().split('\n').map((l) => l.split('=')));
 
 test('IPv6 viewer over HTTP/3 with country and city', () => {
-  const r = handler(event('2600:1700:2800:6380::1', {
+  const r = handler(event('2001:db8:1234:5678::1', {
     'cloudfront-viewer-country': 'US', 'cloudfront-viewer-city': 'Dallas', 'cloudfront-viewer-http-version': '3.0' }));
   assert.strictEqual(r.statusCode, 200);
   assert.strictEqual(r.headers['content-type'].value, 'text/plain; charset=utf-8');
   assert.strictEqual(r.headers['cache-control'].value, 'no-store');
-  assert.deepStrictEqual(lines(r), { ipver: 'IPv6', httpver: '3.0', sourceIP: '2600:1700:2800:6380::1', viewercountry: 'US', viewercity: 'Dallas' });
+  assert.deepStrictEqual(lines(r), { ipver: 'IPv6', httpver: '3.0', sourceIP: '2001:db8:1234:5678::1', viewercountry: 'US', viewercity: 'Dallas' });
 });
 
 test('IPv4 viewer, percent-encoded city and an HTTP/ prefix', () => {
