@@ -5,13 +5,15 @@ A simple AWS Lambda (http://aws.amazon.com/lambda) function that in combination 
 To run this skill you need to do two things. The first is to deploy the code in lambda, and the second is to configure API Gateway.
 
 ### AWS Lambda Setup
-1. Go to the AWS Console and click on the Lambda link. Note: ensure you are in us-east or you won't be able to use Alexa with Lambda.
-2. Click on the Create a Lambda Function or Get Started Now button.
-3. Name the Lambda Function “CloudFrontMetaData”.
-4. Go to the the src directory, select all files and then create a zip file, make sure the zip file does not contain the src directory itself, otherwise Lambda function will not work.
-5. Upload the .zip file to the Lambda
-6. Keep the Handler as index.handler (this refers to the main js file in the zip).
-7. Create a basic execution role and click create.
+1. Go to the AWS Console and click on the Lambda link.
+2. Click on the Create function button and name the function "CloudFrontMetaData".
+3. Choose a current Node.js runtime (tested with `nodejs24.x`).
+4. Save `CloudFrontMetaData.nodejs` as `index.js` and upload it as a .zip file (or paste it into the code editor). Keep the Handler as `index.handler`.
+5. Create an execution role that is only allowed to write to the function's own CloudWatch Logs log group. The function needs no other permissions.
+
+The handler is an `async` function and returns the text, there is no `callback`. Missing headers do not cause an error and the reverse DNS lookup of the edge location times out after 3 seconds.
+
+To run the tests: `node --test`
 
 ### API Gateway Setup
 1. 
@@ -23,7 +25,9 @@ When visiting the API Gateway URL via CloudFront you will see the following outp
 ipver=IPv4
 httpver=2.0
 edgeloc=sfo
+sourceIP=203.0.113.5
 ```
+`edgeloc` is derived from the reverse DNS name of the CloudFront edge address (for example `server-70-132-61-135.sfo5.r.cloudfront.net`). Not every CloudFront address has such a record, in which case the value is `unk`. If you need the edge location reliably, read the `x-amz-cf-pop` response header of the request instead.
 
 You can now use the following Javascript code for Google Analytics to push the information into Google Analytics as custom dimension for each visit:
 

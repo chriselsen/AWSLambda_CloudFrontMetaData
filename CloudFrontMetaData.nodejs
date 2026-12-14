@@ -1,31 +1,55 @@
-exports.handler = function(event, context, callback) {
-	var dns = require('dns');
-	var output = "";
-	
-	var ipArray = event.headers["X-Forwarded-For"].split(",");
-	console.log("X-Forwarded-For: ", event.headers["X-Forwarded-For"]);
-	ipVersion = (ipArray[0].indexOf(":") > -1 ? 'IPv6' : 'IPv4');
-	output += "ipver=" + ipVersion;
-	output += require('os').EOL;
-	console.log("IP Version: ", ipVersion);
-    
-	var viaArray = event.headers["Via"].split(" ");
-	httpVersion = viaArray[0].replace('https/','').replace('HTTPS/','');
-	output += "httpver=" + httpVersion;
-	output += require('os').EOL;
-	console.log("HTTP Version: ", httpVersion);
+const dns = require('dns').promises;
 
-	dns.reverse(ipArray[1].trim(), function (err, data) {
-        if (err) {
-		edgeLoc = 'unk';
-        } else {
-	        edgeLoc = (data[0].split("."))[1].substring(0, 3);
-        }
-        output += "edgeloc=" + edgeLoc;
-	output += require('os').EOL;
-	console.log("EdgeLoc: ", edgeLoc);
-	     
-	callback(null, output);
-        
-	});
+const DNS_TIMEOUT_MS = 3000;
+
+// Header names are looked up case-insensitively, API Gateway passes them on as received.
+function getHeader(headers, name) {
+  const key = Object.keys(headers).find((k) => k.toLowerCase() === name.toLowerCase());
+  return key ? String(headers[key]) : '';
+}
+
+// Reverse lookup of a CloudFront edge IP, e.g. server-70-132-61-135.sfo5.r.cloudfront.net -> "sfo".
+// Not every CloudFront address has a PTR record, so a failure is not an error.
+async function edgeLocation(ip) {
+  let timer;
+  try {
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('timeout')), DNS_TIMEOUT_MS);
+    });
+    const names = await Promise.race([dns.reverse(ip), timeout]);
+    const label = names[0].split('.')[1];
+    return label ? label.substring(0, 3) : null;
+  } catch (e) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+exports.handler = async (event) => {
+  const headers = event.headers || {};
+
+  // X-Forwarded-For: <viewer>, <CloudFront edge>[, <further CloudFront hops>]
+  const ips = getHeader(headers, 'X-Forwarded-For').split(',').map((s) => s.trim()).filter(Boolean);
+  const sourceIp = ips[0] || 'unk';
+  const ipVersion = sourceIp.includes(':') ? 'IPv6' : 'IPv4';
+
+  // Via: 2.0 <id>.cloudfront.net (CloudFront), ...
+  const httpVersion = getHeader(headers, 'Via').split(' ')[0].replace(/^https\//i, '') || 'unk';
+
+  // Try the CloudFront hops in order, the first one with a PTR record decides.
+  let edgeLoc = 'unk';
+  for (const ip of ips.slice(1)) {
+    const loc = await edgeLocation(ip);
+    if (loc) {
+      edgeLoc = loc;
+      break;
+    }
+  }
+
+  console.log('IP Version: ', ipVersion);
+  console.log('HTTP Version: ', httpVersion);
+  console.log('EdgeLoc: ', edgeLoc);
+
+  return `ipver=${ipVersion}\nhttpver=${httpVersion}\nedgeloc=${edgeLoc}\nsourceIP=${sourceIp}\n`;
 };
