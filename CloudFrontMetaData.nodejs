@@ -8,19 +8,6 @@ function getHeader(headers, name) {
   return key ? String(headers[key]) : '';
 }
 
-// Value of a header, percent-decoded, on a single line, or "unk" if it is missing or empty.
-function headerValue(headers, name) {
-  const raw = getHeader(headers, name).trim();
-  if (!raw) return 'unk';
-  let value = raw;
-  try {
-    value = decodeURIComponent(raw);
-  } catch (e) {
-    // keep the raw value if it is not valid percent-encoding
-  }
-  return value.replace(/[\r\n]+/g, ' ').trim() || 'unk';
-}
-
 // Reverse lookup of a CloudFront edge IP, e.g. server-70-132-61-135.sfo5.r.cloudfront.net -> "sfo".
 // Not every CloudFront address has a PTR record, so a failure is not an error.
 async function edgeLocation(ip) {
@@ -60,16 +47,9 @@ exports.handler = async (event) => {
     }
   }
 
-  // Viewer location, added by CloudFront if the behavior forwards these headers (origin request policy).
-  // CloudFront percent-encodes non-ASCII characters, e.g. "S%C3%A3o%20Paulo".
-  const country = headerValue(headers, 'CloudFront-Viewer-Country');
-  const city = headerValue(headers, 'CloudFront-Viewer-City');
-
   console.log('IP Version: ', ipVersion);
   console.log('HTTP Version: ', httpVersion);
   console.log('EdgeLoc: ', edgeLoc);
-  console.log('Viewer: ', country, city);
 
-  return `ipver=${ipVersion}\nhttpver=${httpVersion}\nedgeloc=${edgeLoc}\nsourceIP=${sourceIp}\n` +
-    `viewercountry=${country}\nviewercity=${city}\n`;
+  return `ipver=${ipVersion}\nhttpver=${httpVersion}\nedgeloc=${edgeLoc}\nsourceIP=${sourceIp}\n`;
 };
